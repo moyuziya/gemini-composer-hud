@@ -1,0 +1,23 @@
+{
+  "command": "/usr/local/bin/node",
+  "args": [
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "Composer HUD Bridge",
+  "description": "Publishes official 5h/weekly quota percentages and reset times for the native macOS Gemini Composer HUD overlay.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "四季流光伴侣",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "四季流光伴侣"
+      }
+    ]
+  }
+}

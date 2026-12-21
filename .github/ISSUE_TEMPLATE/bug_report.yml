@@ -1,0 +1,30 @@
+name: Bug Report
+description: Report a visual glitch, alignment issue, crash, or telemetry bug on macOS Gemini.app
+labels: ["bug"]
+body:
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS Version & Chip
+      placeholder: e.g. macOS 15.6.1, Apple M3 Pro
+    validations:
+      required: true
+  - type: input
+    id: gemini_version
+    attributes:
+      label: Gemini.app Version & Mode
+      placeholder: e.g. Gemini.app (Antigravity mode / Native Gemini Chat mode)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Please describe the issue and include screenshots if visual.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open Gemini.app\n2. Switch to...\n3. Click..."

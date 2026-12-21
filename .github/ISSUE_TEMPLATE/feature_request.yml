@@ -1,0 +1,21 @@
+name: Feature Request / Theme Idea
+description: Suggest a new seasonal visual effect, telemetry metric, or Gemini.app workflow enhancement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make Gemini Composer HUD even more magical?
+      description: Describe the feature, visual theme, or workflow improvement you'd love to see.
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Four Seasons / Daypart Visual Atmosphere
+        - Context / Speed / Quota Telemetry & Popovers
+        - Git Workspace & Branch Switcher
+        - Native Gemini.app Chat Support
+        - Installation / Performance / Other

@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Swift version
+        run: swift --version
+      - name: Run ComposerHUDCore unit tests
+        run: swift test
+      - name: Build release binary
+        run: swift build -c release
+      - name: Syntax-check official Antigravity sidecar
+        run: node --check plugin/sidecars/composer_hud/main.mjs
