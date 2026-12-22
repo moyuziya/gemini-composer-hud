@@ -144,12 +144,13 @@ struct ComposerMetricsPillView: View {
                             .foregroundStyle(outerColor)
                         Text("/")
                             .font(.system(size: 11, weight: .regular))
-                            .foregroundStyle(isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.28))
+                            .foregroundStyle(isDark ? Color.white.opacity(0.38) : Color.black.opacity(0.32))
                         Text("\(w)%")
                             .foregroundStyle(innerColor)
                     }
                     .font(.system(size: isCompact ? 12 : 12.5, weight: .medium))
                     .monospacedDigit()
+                    .opacity(quota.isStale ? 0.78 : 1.0)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 } else if let f = fiveH ?? weekly {
@@ -157,6 +158,7 @@ struct ComposerMetricsPillView: View {
                         .font(.system(size: isCompact ? 12 : 12.5, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(outerColor)
+                        .opacity(quota.isStale ? 0.78 : 1.0)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 } else {

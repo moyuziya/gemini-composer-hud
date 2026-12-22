@@ -36,6 +36,14 @@ struct QuotaPopoverView: View {
                         ForEach(quota.pools) { pool in
                             poolSection(pool)
                         }
+                        if quota.isStale {
+                            Text(quota.hasResetElapsed
+                                 ? "当前窗口已过重置时间，发送 /composer-hud 或等待下一次自动同步后即更新最新余量。"
+                                 : "当前显示上次同步快照，发送 /composer-hud 或等待下一次自动同步即可刷新。")
+                                .font(.system(size: 11))
+                                .foregroundStyle(SemanticHUDColor.amber(isDark: isDark))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 } else {
                     localFallbackView
@@ -44,8 +52,15 @@ struct QuotaPopoverView: View {
                 Divider()
                     .overlay(dividerColor)
 
-                HStack {
-                    Text(quota.source == .officialSidecar ? "已接入官方额度通道" : "本地只读统计模式")
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(quota.source == .officialSidecar
+                              ? (quota.isStale ? SemanticHUDColor.amber(isDark: isDark) : SemanticHUDColor.green(isDark: isDark))
+                              : mutedText)
+                        .frame(width: 6, height: 6)
+                    Text(quota.source == .officialSidecar
+                         ? (quota.isStale ? "上次同步快照（待刷新）" : "已接入官方额度通道")
+                         : "本地只读统计模式")
                         .font(.system(size: 11.5, weight: .regular))
                         .foregroundStyle(mutedText)
                     Spacer()

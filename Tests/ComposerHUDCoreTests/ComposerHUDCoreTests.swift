@@ -153,18 +153,45 @@ struct ComposerHUDCoreTests {
         #expect(msgRank < unspecRank)
     }
 
-    @Test("Quota staleness TTL falls back honestly after 60 minutes")
+    @Test("Quota staleness preserves soft-stale percentages (1h..24h), detects elapsed reset, and falls back after 24h")
     func testQuotaStalenessFallback() throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("stale-quota-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: tmp) }
-        let oldMs = (Date().timeIntervalSince1970 - 4000) * 1000.0
-        let json = """
-        {"updatedAtMs": \(oldMs), "pools": [{"id":"gemini","displayName":"Gemini","fiveHourRemainingFraction":0.95}]}
+        let now = Date()
+
+        // 1) 70 minutes old -> preserves official pools & halo, marks isStale = true (never abruptly jumps to raw tokens!)
+        let softOldMs = (now.timeIntervalSince1970 - 4200) * 1000.0
+        let futureReset = ISO8601DateFormatter().string(from: now.addingTimeInterval(7200))
+        let softJSON = """
+        {"updatedAtMs": \(softOldMs), "pools": [{"id":"gemini","displayName":"Gemini Models","fiveHourRemainingFraction":0.92,"fiveHourResetISO":"\(futureReset)","weeklyRemainingFraction":0.60}]}
         """
-        try json.write(to: tmp, atomically: true, encoding: .utf8)
-        let snap = QuotaFileReader(quotaFileURL: tmp).loadQuota(localFiveHourTokens: 5000, localWeeklyTokens: 12000)
-        #expect(snap.source == .localBurnFallback)
-        #expect(snap.haloFraction == nil)
+        try softJSON.write(to: tmp, atomically: true, encoding: .utf8)
+        let softSnap = QuotaFileReader(quotaFileURL: tmp).loadQuota(localFiveHourTokens: 5000, localWeeklyTokens: 12000, now: now)
+        #expect(softSnap.source == .officialSidecar)
+        #expect(softSnap.isStale == true)
+        #expect(softSnap.hasResetElapsed == false)
+        #expect(softSnap.haloFraction == 0.92)
+
+        // 2) Past reset timestamp -> marks hasResetElapsed = true & isStale = true while preserving percentages
+        let pastReset = ISO8601DateFormatter().string(from: now.addingTimeInterval(-600))
+        let resetJSON = """
+        {"updatedAtMs": \((now.timeIntervalSince1970 - 1200) * 1000.0), "pools": [{"id":"gemini","displayName":"Gemini Models","fiveHourRemainingFraction":0.88,"fiveHourResetISO":"\(pastReset)"}]}
+        """
+        try resetJSON.write(to: tmp, atomically: true, encoding: .utf8)
+        let resetSnap = QuotaFileReader(quotaFileURL: tmp).loadQuota(localFiveHourTokens: 5000, localWeeklyTokens: 12000, now: now)
+        #expect(resetSnap.source == .officialSidecar)
+        #expect(resetSnap.isStale == true)
+        #expect(resetSnap.hasResetElapsed == true)
+
+        // 3) Over 24 hours old -> honestly falls back to local burn stats
+        let hardOldMs = (now.timeIntervalSince1970 - 90_000) * 1000.0
+        let hardJSON = """
+        {"updatedAtMs": \(hardOldMs), "pools": [{"id":"gemini","displayName":"Gemini Models","fiveHourRemainingFraction":0.95}]}
+        """
+        try hardJSON.write(to: tmp, atomically: true, encoding: .utf8)
+        let hardSnap = QuotaFileReader(quotaFileURL: tmp).loadQuota(localFiveHourTokens: 5000, localWeeklyTokens: 12000, now: now)
+        #expect(hardSnap.source == .localBurnFallback)
+        #expect(hardSnap.haloFraction == nil)
     }
 
     @Test("Sidebar-narrowed composer elevates cleanly instead of hiding context % and matches model quota pool")

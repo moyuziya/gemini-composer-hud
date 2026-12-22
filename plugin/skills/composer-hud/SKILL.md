@@ -1,12 +1,22 @@
 ---
 name: composer-hud
-description: Open the Gemini Composer HUD (四季流光伴侣) quota bridge status panel or control the native macOS Four-Season composer overlay for Gemini.app & Antigravity-in-Gemini.
+description: Refresh live 5h / weekly account quota for the Gemini Composer HUD (四季流光伴侣) macOS overlay or inspect its status inside Gemini.app & Antigravity-in-Gemini.
 ---
 
 # Gemini Composer HUD (`四季流光伴侣`)
 
-Use this skill when the user wants to open the official `composer_hud` quota bridge panel inside Antigravity / `Gemini.app` (which activates live 5h / weekly quota syncing to the native macOS composer overlay) or inspect the overlay's status.
+Use this skill whenever the user invokes `/composer-hud`, asks to refresh remaining quota for the composer overlay, or checks the HUD status.
 
-- Sidecar UI entrypoint: `sidecar://gemini-composer-hud/composer_hud/`
-- Local non-secret quota snapshot written to: `~/.gemini/antigravity/plugin_data/gemini-composer-hud/quota.json`
-- macOS native overlay app: `/Applications/GeminiComposerHUD.app` (controlled via the `✨` menu bar icon).
+## Instant Quota Refresh (Sanctioned Loopback RPC)
+Run the bundled zero-dependency sync script once via `run_command` (uses strictly the host-injected `ANTIGRAVITY_LS_ADDRESS` & `ANTIGRAVITY_CSRF_TOKEN` over proxy-disabled loopback):
+
+```bash
+/usr/bin/python3 ~/.gemini/config/plugins/gemini-composer-hud/hooks/sync_quota.py --once
+```
+
+Then read `~/.gemini/antigravity/plugin_data/gemini-composer-hud/quota.json` and report the refreshed 5h / weekly remaining percentages concisely.
+
+## Reference Paths
+- Quota snapshot: `~/.gemini/antigravity/plugin_data/gemini-composer-hud/quota.json`
+- Native macOS overlay app: `/Applications/GeminiComposerHUD.app` (menu bar `✨`)
+- Standalone Antigravity sidecar entrypoint: `sidecar://gemini-composer-hud/composer_hud/`

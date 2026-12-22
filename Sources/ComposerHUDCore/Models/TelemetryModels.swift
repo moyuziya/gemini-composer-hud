@@ -293,6 +293,8 @@ public struct QuotaSnapshot: Equatable, Sendable {
     public let localFiveHourTokens: Int
     public let localWeeklyTokens: Int
     public let statusNote: String
+    public let isStale: Bool
+    public let hasResetElapsed: Bool
 
     public init(
         source: QuotaSourceMode,
@@ -300,7 +302,9 @@ public struct QuotaSnapshot: Equatable, Sendable {
         pools: [QuotaPoolSnapshot],
         localFiveHourTokens: Int = 0,
         localWeeklyTokens: Int = 0,
-        statusNote: String = ""
+        statusNote: String = "",
+        isStale: Bool = false,
+        hasResetElapsed: Bool = false
     ) {
         self.source = source
         self.updatedAt = updatedAt
@@ -308,6 +312,8 @@ public struct QuotaSnapshot: Equatable, Sendable {
         self.localFiveHourTokens = localFiveHourTokens
         self.localWeeklyTokens = localWeeklyTokens
         self.statusNote = statusNote
+        self.isStale = isStale
+        self.hasResetElapsed = hasResetElapsed
     }
 
     public var primaryPool: QuotaPoolSnapshot? {

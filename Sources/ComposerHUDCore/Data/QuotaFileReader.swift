@@ -3,7 +3,10 @@ import Foundation
 /// Reads non-secret quota snapshots published by our official Antigravity plugin sidecar
 /// (`~/.gemini/antigravity/plugin_data/gemini-composer-hud/quota.json`) and computes 7-day linear pace plans.
 public final class QuotaFileReader: Sendable {
-    public static let stalenessTTLSeconds: TimeInterval = 3600 // 60 minutes (auto-refreshed on every turn by hook & every 20s by sidecar)
+    /// Soft staleness threshold (60 min): keeps showing last synced percentages with an honest "待刷新" badge instead of abruptly mutating into raw token counts.
+    public static let softStaleTTLSeconds: TimeInterval = 3600
+    /// Hard expiry threshold (24 hours): after a full day without updates, fall back cleanly to local read-only token burn stats.
+    public static let stalenessTTLSeconds: TimeInterval = 86_400
     public let quotaFileURL: URL
 
     public init(
@@ -49,7 +52,7 @@ public final class QuotaFileReader: Sendable {
 
         let updatedAt = payload.updatedAtMs.flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0 / 1000.0) : nil }
 
-        // Guard against stale snapshot files left behind from an older session
+        // Hard expiry after 24 hours: avoid showing day-old numbers from a previous day
         if let updatedAt, now.timeIntervalSince(updatedAt) > Self.stalenessTTLSeconds {
             return QuotaSnapshot(
                 source: .localBurnFallback,
@@ -57,7 +60,9 @@ public final class QuotaFileReader: Sendable {
                 pools: [],
                 localFiveHourTokens: localFiveHourTokens,
                 localWeeklyTokens: localWeeklyTokens,
-                statusNote: "额度快照已超过 60 分钟未更新，发送任意消息或打开官方侧边面板后将自动刷新"
+                statusNote: "额度快照已超过 24 小时未更新，使用 /composer-hud 即可立即刷新",
+                isStale: true,
+                hasResetElapsed: true
             )
         }
 
@@ -96,13 +101,33 @@ public final class QuotaFileReader: Sendable {
             )
         }
 
+        let resetElapsed = pools.contains { pool in
+            if let fReset = pool.fiveHourResetDate, fReset <= now { return true }
+            if let wReset = pool.weeklyResetDate, wReset <= now { return true }
+            return false
+        }
+        let ageStale = updatedAt.map { now.timeIntervalSince($0) > Self.softStaleTTLSeconds } ?? false
+        let isStale = resetElapsed || ageStale
+
+        let resolvedNote: String = {
+            if resetElapsed {
+                return "额度窗口已过重置时间，待刷新"
+            }
+            if ageStale {
+                return "距上次同步已超过 1 小时，待刷新"
+            }
+            return payload.statusNote ?? "已接入官方额度通道"
+        }()
+
         return QuotaSnapshot(
             source: .officialSidecar,
             updatedAt: updatedAt,
             pools: pools,
             localFiveHourTokens: localFiveHourTokens,
             localWeeklyTokens: localWeeklyTokens,
-            statusNote: payload.statusNote ?? ""
+            statusNote: resolvedNote,
+            isStale: isStale,
+            hasResetElapsed: resetElapsed
         )
     }
 

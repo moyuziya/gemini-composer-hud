@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "gemini-composer-hud",
   "displayName": "Gemini Composer HUD (四季流光伴侣)",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "logo": "assets/logo.png",
   "description": "Official quota & telemetry companion plugin (lifecycle hooks + UI sidecar) for Gemini Composer HUD on macOS Gemini.app & Antigravity-in-Gemini: automatically feeds real-time 5h / weekly quota percentages to the native Swift composer overlay.",
   "author": {
