@@ -359,6 +359,32 @@ struct MenuBarControlCenterView: View {
                     }
                 }
             }
+
+            HStack(spacing: 6) {
+                Text(HUDL10n.t(lang, zh: "明暗配色", en: "Contrast", ja: "明暗", ko: "명암 테마", zhHant: "明暗配色"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    ForEach(SurfaceAppearanceMode.allCases) { mode in
+                        let title: String = {
+                            switch mode {
+                            case .auto: return HUDL10n.t(lang, zh: "跟随 Gemini", en: "Auto", ja: "自動", ko: "자동", zhHant: "跟隨 Gemini")
+                            case .light: return HUDL10n.t(lang, zh: "浅色", en: "Light", ja: "ライト", ko: "라이트", zhHant: "淺色")
+                            case .dark: return HUDL10n.t(lang, zh: "深色", en: "Dark", ja: "ダーク", ko: "다크", zhHant: "深色")
+                            }
+                        }()
+                        choiceChip(
+                            title: title,
+                            selected: coordinator.preferences.surfaceAppearance == mode
+                        ) {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                coordinator.preferences.surfaceAppearance = mode
+                                coordinator.scheduleGeometryProbe()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

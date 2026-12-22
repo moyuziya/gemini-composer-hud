@@ -7,7 +7,7 @@ import SwiftUI
 /// periodic Git workspace refresh, official quota snapshots, 16-state seasonal clock, and persistent click popovers.
 @MainActor
 final class HUDCoordinator: ObservableObject {
-    static let appVersion = "1.0.3"
+    static let appVersion = "1.0.4"
     private static let prefsKey = "io.github.moyuziya.gemini-composer-hud.preferences.v1"
 
     @Published var preferences: HUDPreferences {
@@ -41,6 +41,7 @@ final class HUDCoordinator: ObservableObject {
     private let telemetryReader = ConversationTelemetryReader()
     private let gitReader = GitWorkspaceReader()
     private let quotaReader = QuotaFileReader()
+    private let hostAppearanceReader = HostAppearanceReader()
 
     private var geometryTimer: Timer?
     private var telemetryTimer: Timer?
@@ -113,7 +114,7 @@ final class HUDCoordinator: ObservableObject {
         guard !isProbeRunning else { return }
         isProbeRunning = true
 
-        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let isDark = resolveHostIsDark()
         let tracker = axTracker
 
         Task { [weak self] in
@@ -122,7 +123,7 @@ final class HUDCoordinator: ObservableObject {
             self.isProbeRunning = false
             self.isAccessibilityTrusted = probe.isAccessibilityTrusted
             self.diagnosticNote = probe.diagnosticNote
-            let logLine = "[HUD] trusted=\(probe.isAccessibilityTrusted) dragging=\(probe.isDragging) hasGeom=\(probe.geometry != nil) note=\(probe.diagnosticNote)"
+            let logLine = "[HUD] trusted=\(probe.isAccessibilityTrusted) dragging=\(probe.isDragging) hasGeom=\(probe.geometry != nil) isDark=\(isDark) note=\(probe.diagnosticNote)"
             if logLine != self.lastLoggedNote {
                 self.lastLoggedNote = logLine
                 print(logLine)
@@ -401,6 +402,25 @@ final class HUDCoordinator: ObservableObject {
     }
 
     // MARK: - Helpers
+
+    private func resolveHostIsDark() -> Bool {
+        switch preferences.surfaceAppearance {
+        case .light:
+            return false
+        case .dark:
+            return true
+        case .auto:
+            // Prefer Antigravity/Gemini's own configured themeMode over macOS system appearance
+            // (prevents white-on-white invisible context % when macOS is Dark Mode while Gemini.app is Light Mode!)
+            if let antigravityDark = hostAppearanceReader.readAntigravityThemeIsDark() {
+                return antigravityDark
+            }
+            if let geminiStyle = UserDefaults(suiteName: GeminiAXTracker.targetBundleIdentifier)?.string(forKey: "AppleInterfaceStyle") {
+                return geminiStyle.caseInsensitiveCompare("dark") == .orderedSame
+            }
+            return NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        }
+    }
 
     private func recomputePalette() {
         resolvedPalette = preferences.resolvedPalette()

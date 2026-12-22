@@ -248,4 +248,22 @@ struct ComposerHUDCoreTests {
         #expect(layout?.gitBarRect == nil)
         #expect(layout?.interactiveRects.isEmpty == true)
     }
+
+    @Test("HostAppearanceReader parses Gemini/Antigravity themeMode accurately and HUDPreferences stays backward-compatible")
+    func testHostAppearanceReaderAndPrefsMigration() throws {
+        let lightJSON = Data(#"{"userSettings":{"themeMode":"THEME_MODE_LIGHT"}}"#.utf8)
+        let darkJSON = Data(#"{"userSettings":{"themeMode":"THEME_MODE_DARK"}}"#.utf8)
+        let sysJSON = Data(#"{"userSettings":{"themeMode":"THEME_MODE_SYSTEM"}}"#.utf8)
+        let emptyJSON = Data(#"{}"#.utf8)
+
+        #expect(HostAppearanceReader.parseThemeIsDark(from: lightJSON) == false)
+        #expect(HostAppearanceReader.parseThemeIsDark(from: darkJSON) == true)
+        #expect(HostAppearanceReader.parseThemeIsDark(from: sysJSON) == nil)
+        #expect(HostAppearanceReader.parseThemeIsDark(from: emptyJSON) == nil)
+
+        // Legacy v1.0.3 preferences JSON without `surfaceAppearance` must decode cleanly to `.auto`
+        let legacyPrefsJSON = Data(#"{"enabled":true,"showSeasonalAtmosphere":true,"animateParticles":true,"atmosphereIntensity":"balanced","showQuotaHalo":true,"showWorkingBeam":true,"showGitBar":true,"seasonOverride":"auto","daypartOverride":"auto","language":"auto","currencyIsCNY":true,"usdToCnyRate":7.25,"dismissedUpdateVersion":""}"#.utf8)
+        let decoded = try JSONDecoder().decode(HUDPreferences.self, from: legacyPrefsJSON)
+        #expect(decoded.surfaceAppearance == .auto)
+    }
 }

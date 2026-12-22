@@ -477,7 +477,7 @@ public final class ConversationTelemetryReader: Sendable {
             if stepType == 1 || stepType == 14 {
                 summary.userTurns += 1
             }
-            if stepType == 30 || stepType == 31 {
+            if stepType == 23 || stepType == 30 || stepType == 31 {
                 summary.compactionCount += 1
             }
 

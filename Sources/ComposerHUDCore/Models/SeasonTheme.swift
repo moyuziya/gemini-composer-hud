@@ -596,11 +596,20 @@ public enum AppLanguage: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
+public enum SurfaceAppearanceMode: String, CaseIterable, Codable, Sendable, Identifiable {
+    case auto
+    case light
+    case dark
+
+    public var id: String { rawValue }
+}
+
 public struct HUDPreferences: Equatable, Codable, Sendable {
     public var enabled: Bool = true
     public var showSeasonalAtmosphere: Bool = true
     public var animateParticles: Bool = true
     public var atmosphereIntensity: AtmosphereIntensity = .balanced
+    public var surfaceAppearance: SurfaceAppearanceMode = .auto
     public var showQuotaHalo: Bool = true
     public var showWorkingBeam: Bool = true
     public var showGitBar: Bool = true
@@ -612,6 +621,24 @@ public struct HUDPreferences: Equatable, Codable, Sendable {
     public var dismissedUpdateVersion: String = ""
 
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        self.showSeasonalAtmosphere = try c.decodeIfPresent(Bool.self, forKey: .showSeasonalAtmosphere) ?? true
+        self.animateParticles = try c.decodeIfPresent(Bool.self, forKey: .animateParticles) ?? true
+        self.atmosphereIntensity = try c.decodeIfPresent(AtmosphereIntensity.self, forKey: .atmosphereIntensity) ?? .balanced
+        self.surfaceAppearance = try c.decodeIfPresent(SurfaceAppearanceMode.self, forKey: .surfaceAppearance) ?? .auto
+        self.showQuotaHalo = try c.decodeIfPresent(Bool.self, forKey: .showQuotaHalo) ?? true
+        self.showWorkingBeam = try c.decodeIfPresent(Bool.self, forKey: .showWorkingBeam) ?? true
+        self.showGitBar = try c.decodeIfPresent(Bool.self, forKey: .showGitBar) ?? true
+        self.seasonOverride = try c.decodeIfPresent(SeasonOverride.self, forKey: .seasonOverride) ?? .auto
+        self.daypartOverride = try c.decodeIfPresent(DaypartOverride.self, forKey: .daypartOverride) ?? .auto
+        self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .auto
+        self.currencyIsCNY = try c.decodeIfPresent(Bool.self, forKey: .currencyIsCNY) ?? true
+        self.usdToCnyRate = try c.decodeIfPresent(Double.self, forKey: .usdToCnyRate) ?? 7.25
+        self.dismissedUpdateVersion = try c.decodeIfPresent(String.self, forKey: .dismissedUpdateVersion) ?? ""
+    }
 
     public func resolvedPalette(at date: Date = Date(), calendar: Calendar = .current) -> SeasonalAtmospherePalette {
         let s = seasonOverride.resolve(date: date, calendar: calendar)
