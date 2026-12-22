@@ -3,7 +3,7 @@ import Foundation
 /// Reads non-secret quota snapshots published by our official Antigravity plugin sidecar
 /// (`~/.gemini/antigravity/plugin_data/gemini-composer-hud/quota.json`) and computes 7-day linear pace plans.
 public final class QuotaFileReader: Sendable {
-    public static let stalenessTTLSeconds: TimeInterval = 600 // 10 minutes
+    public static let stalenessTTLSeconds: TimeInterval = 3600 // 60 minutes (auto-refreshed on every turn by hook & every 20s by sidecar)
     public let quotaFileURL: URL
 
     public init(
@@ -57,7 +57,7 @@ public final class QuotaFileReader: Sendable {
                 pools: [],
                 localFiveHourTokens: localFiveHourTokens,
                 localWeeklyTokens: localWeeklyTokens,
-                statusNote: "额度快照已超过 10 分钟未更新，当前显示本地实时统计"
+                statusNote: "额度快照已超过 60 分钟未更新，发送任意消息或打开官方侧边面板后将自动刷新"
             )
         }
 

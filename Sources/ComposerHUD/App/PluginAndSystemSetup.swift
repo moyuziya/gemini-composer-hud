@@ -13,6 +13,8 @@ enum SystemSetupHelpers {
     static var isPluginInstalled: Bool {
         FileManager.default.fileExists(
             atPath: pluginInstallDir.appendingPathComponent("sidecars/composer_hud/main.mjs").path
+        ) && FileManager.default.fileExists(
+            atPath: pluginInstallDir.appendingPathComponent("hooks/sync_quota.py").path
         )
     }
 
@@ -84,6 +86,11 @@ enum SystemSetupHelpers {
                 try fm.removeItem(at: pluginInstallDir)
             }
             try fm.copyItem(at: bundledPlugin, to: pluginInstallDir)
+
+            let hookScript = pluginInstallDir.appendingPathComponent("hooks/sync_quota.py")
+            if fm.fileExists(atPath: hookScript.path) {
+                try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hookScript.path)
+            }
 
             let sidecarJSON = pluginInstallDir.appendingPathComponent("sidecars/composer_hud/sidecar.json")
             let nodePath = discoverNodeBinary()

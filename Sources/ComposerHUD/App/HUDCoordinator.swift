@@ -7,7 +7,7 @@ import SwiftUI
 /// periodic Git workspace refresh, official quota snapshots, 16-state seasonal clock, and persistent click popovers.
 @MainActor
 final class HUDCoordinator: ObservableObject {
-    static let appVersion = "1.0.2"
+    static let appVersion = "1.0.3"
     private static let prefsKey = "io.github.moyuziya.gemini-composer-hud.preferences.v1"
 
     @Published var preferences: HUDPreferences {
@@ -492,6 +492,7 @@ struct ComposerOverlayRootView: View {
                 let isDark = coordinator.geometry?.isDarkAppearance ?? false
                 let isAntigravity = (coordinator.geometry?.hostMode ?? .antigravityInGemini) == .antigravityInGemini
                 let isWorking = isAntigravity && (coordinator.stats.isWorking || (coordinator.geometry?.hasCancelButtonVisible ?? false))
+                let activeModel = coordinator.geometry?.activeModelName ?? coordinator.stats.modelName
 
                 ZStack(alignment: .topLeading) {
                     // 1. Living 16-state Seasonal Atmosphere (works on BOTH native Gemini chat & Antigravity-in-Gemini!)
@@ -509,7 +510,7 @@ struct ComposerOverlayRootView: View {
                     ComposerPerimeterView(
                         cardRect: layout.composerCardRect,
                         cornerRadius: 20,
-                        quotaFraction: isAntigravity ? coordinator.quota.haloFraction : nil,
+                        quotaFraction: isAntigravity ? coordinator.quota.haloFraction(forModelName: activeModel) : nil,
                         showQuotaHalo: coordinator.preferences.showQuotaHalo,
                         isWorking: isWorking,
                         showWorkingBeam: coordinator.preferences.showWorkingBeam,
@@ -545,6 +546,7 @@ struct ComposerOverlayRootView: View {
                             context: coordinator.context,
                             stats: coordinator.stats,
                             quota: coordinator.quota,
+                            activeModelName: activeModel,
                             placementMode: layout.placementMode,
                             activePopover: coordinator.activePopover,
                             isDark: isDark,
@@ -561,7 +563,11 @@ struct ComposerOverlayRootView: View {
                                     }
                             }
                         )
-                        .frame(width: layout.metricsBarRect.width, height: layout.metricsBarRect.height, alignment: .leading)
+                        .frame(
+                            width: layout.metricsBarRect.width,
+                            height: layout.metricsBarRect.height,
+                            alignment: layout.placementMode == .elevatedAboveComposer ? .trailing : .leading
+                        )
                         .position(x: layout.metricsBarRect.midX, y: layout.metricsBarRect.midY)
                     }
                 }

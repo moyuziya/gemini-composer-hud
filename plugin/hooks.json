@@ -1,0 +1,32 @@
+{
+  "gemini-composer-hud-quota-sync": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/usr/bin/python3 ./hooks/sync_quota.py --event SessionStart",
+        "timeout": 4
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "/usr/bin/python3 ./hooks/sync_quota.py --event PreInvocation",
+        "timeout": 4
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "/usr/bin/python3 ./hooks/sync_quota.py --event PostInvocation",
+        "timeout": 4
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "/usr/bin/python3 ./hooks/sync_quota.py --event Stop",
+        "timeout": 4
+      }
+    ]
+  }
+}

@@ -76,6 +76,7 @@ if [[ -d "${INSTALL_DIR}/${APP_NAME}/Contents/Resources/plugin" ]]; then
   fi
   mkdir -p "$PLUGIN_DIR"
   rsync -a --delete "${INSTALL_DIR}/${APP_NAME}/Contents/Resources/plugin/" "$PLUGIN_DIR/"
+  chmod +x "$PLUGIN_DIR/hooks/sync_quota.py" 2>/dev/null || true
   if [[ -n "$NODE_BIN" ]]; then
     python3 - "$PLUGIN_DIR/sidecars/composer_hud/sidecar.json" "$NODE_BIN" <<'PY'
 import json, sys

@@ -37,6 +37,7 @@ public struct GeminiComposerGeometry: Equatable, Sendable {
     public let modelButtonFrameQuartz: CGRect?
     public let permissionsButtonFrameQuartz: CGRect?
     public let activeConversationId: String?
+    public let activeModelName: String?
     public let isHostFrontmost: Bool
     public let isHostVisible: Bool
     public let hasCancelButtonVisible: Bool
@@ -50,6 +51,7 @@ public struct GeminiComposerGeometry: Equatable, Sendable {
         modelButtonFrameQuartz: CGRect?,
         permissionsButtonFrameQuartz: CGRect?,
         activeConversationId: String?,
+        activeModelName: String? = nil,
         isHostFrontmost: Bool,
         isHostVisible: Bool,
         hasCancelButtonVisible: Bool,
@@ -62,6 +64,7 @@ public struct GeminiComposerGeometry: Equatable, Sendable {
         self.modelButtonFrameQuartz = modelButtonFrameQuartz
         self.permissionsButtonFrameQuartz = permissionsButtonFrameQuartz
         self.activeConversationId = activeConversationId
+        self.activeModelName = activeModelName
         self.isHostFrontmost = isHostFrontmost
         self.isHostVisible = isHostVisible
         self.hasCancelButtonVisible = hasCancelButtonVisible
@@ -130,7 +133,7 @@ public enum ComposerLayoutPlanner {
 
         // Pre-classify placement so we know whether Git bar + elevated metrics need vertical stacking.
         let prelimMode = classifyMetricsPlacement(geometry: geometry, cardWidth: cardQuartz.width)
-        let needsVerticalStack = effectiveGit && prelimMode == .elevatedAboveComposer && cardQuartz.width < 560
+        let needsVerticalStack = effectiveGit && prelimMode == .elevatedAboveComposer && cardQuartz.width < 620
         let topMargin = needsVerticalStack ? envelopeTopMarginStacked : envelopeTopMarginDefault
 
         let panelQuartz = CGRect(
@@ -207,14 +210,14 @@ public enum ComposerLayoutPlanner {
     private static func classifyMetricsPlacement(geometry: GeminiComposerGeometry, cardWidth: CGFloat) -> MetricsPlacementMode {
         if let leftBtn = geometry.modelButtonFrameQuartz,
            let rightBtn = geometry.permissionsButtonFrameQuartz {
-            let gapWidth = (rightBtn.minX - 10) - (leftBtn.maxX + 14)
-            if gapWidth >= 325 { return .inlineFull }
-            if gapWidth >= 235 { return .inlineCompact }
-            if gapWidth >= 160 { return .inlineMicro }
+            let gapWidth = (rightBtn.minX - 8) - (leftBtn.maxX + 10)
+            if gapWidth >= 312 { return .inlineFull }
+            if gapWidth >= 246 { return .inlineCompact }
+            // Never squeeze into label-hiding micro mode: elevate cleanly above composer so context % never vanishes!
             return .elevatedAboveComposer
         }
-        if cardWidth >= 660 { return .inlineFull }
-        if cardWidth >= 560 { return .inlineCompact }
+        if cardWidth >= 682 { return .inlineFull }
+        if cardWidth >= 616 { return .inlineCompact }
         return .elevatedAboveComposer
     }
 
@@ -225,38 +228,37 @@ public enum ComposerLayoutPlanner {
     ) -> (CGRect, MetricsPlacementMode) {
         if let leftBtn = geometry.modelButtonFrameQuartz,
            let rightBtn = geometry.permissionsButtonFrameQuartz {
-            let gapMinX = leftBtn.maxX + 14
-            let gapMaxX = rightBtn.minX - 10
+            let gapMinX = leftBtn.maxX + 10
+            let gapMaxX = rightBtn.minX - 8
             let gapWidth = gapMaxX - gapMinX
             let barY = (leftBtn.minY - panelQuartz.minY)
             let barH = max(26, leftBtn.height)
 
-            if gapWidth >= 325 {
-                let width = min(gapWidth, 348)
+            if gapWidth >= 312 {
+                let width = min(gapWidth, 356)
                 let x = (gapMinX - panelQuartz.minX) + 2
                 return (CGRect(x: x, y: barY, width: width, height: barH), .inlineFull)
-            } else if gapWidth >= 235 {
-                let x = (gapMinX - panelQuartz.minX) + 2
-                return (CGRect(x: x, y: barY, width: gapWidth - 4, height: barH), .inlineCompact)
-            } else if gapWidth >= 160 {
-                let x = (gapMinX - panelQuartz.minX) + 2
-                return (CGRect(x: x, y: barY, width: gapWidth - 4, height: barH), .inlineMicro)
+            } else if gapWidth >= 246 {
+                let x = (gapMinX - panelQuartz.minX) + 1
+                return (CGRect(x: x, y: barY, width: gapWidth - 2, height: barH), .inlineCompact)
             }
-        } else if cardLocal.width >= 560 {
+        } else if cardLocal.width >= 616 {
             let barH: CGFloat = 28
             let barY = cardLocal.maxY - cardBottomInset - barH
-            let barX = cardLocal.minX + 186
-            let width = min(334, cardLocal.width - 370)
-            if width >= 235 {
-                return (CGRect(x: barX, y: barY, width: width, height: barH), width >= 325 ? .inlineFull : .inlineCompact)
+            let minBarX = geometry.modelButtonFrameQuartz.map { $0.maxX - panelQuartz.minX + 10 } ?? (cardLocal.minX + 186)
+            let barX = max(cardLocal.minX + 186, minBarX)
+            let rightReserve: CGFloat = 184
+            let width = min(344, (cardLocal.maxX - rightReserve) - barX)
+            if width >= 246 {
+                return (CGRect(x: barX, y: barY, width: width, height: barH), width >= 312 ? .inlineFull : .inlineCompact)
             }
         }
 
-        let elevatedW = min(cardLocal.width - 24, 316)
+        let elevatedW = min(cardLocal.width - 20, 328)
         let elevatedH: CGFloat = 26
         return (
             CGRect(
-                x: cardLocal.maxX - elevatedW - 12,
+                x: cardLocal.maxX - elevatedW - 10,
                 y: cardLocal.minY - elevatedH - 10,
                 width: elevatedW,
                 height: elevatedH

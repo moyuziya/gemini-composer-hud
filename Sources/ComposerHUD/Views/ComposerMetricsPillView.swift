@@ -7,6 +7,7 @@ struct ComposerMetricsPillView: View {
     let context: ContextWindowSnapshot
     let stats: SessionStatsSnapshot
     let quota: QuotaSnapshot
+    var activeModelName: String? = nil
     let placementMode: MetricsPlacementMode
     let activePopover: ActivePopoverKind?
     let isDark: Bool
@@ -14,14 +15,18 @@ struct ComposerMetricsPillView: View {
 
     @State private var hovered: ActivePopoverKind?
 
+    private var isCompact: Bool {
+        placementMode == .inlineCompact || placementMode == .inlineMicro
+    }
+
     var body: some View {
         let isElevated = placementMode == .elevatedAboveComposer
-        HStack(spacing: placementMode == .inlineFull ? 10 : 6) {
+        HStack(spacing: isCompact ? 4 : 8) {
             contextTrigger
             speedTrigger
             quotaTrigger
         }
-        .padding(.horizontal, isElevated ? 10 : 4)
+        .padding(.horizontal, isElevated ? 10 : (isCompact ? 2 : 4))
         .padding(.vertical, isElevated ? 3 : 1)
         .background {
             if isElevated {
@@ -36,7 +41,7 @@ struct ComposerMetricsPillView: View {
         }
     }
 
-    // MARK: - 1. Context Ring Trigger (`◔ 25.4%`)
+    // MARK: - 1. Context Ring Trigger (`◔ 25.4%`) — NEVER hides percentage text!
 
     private var contextTrigger: some View {
         let tone = contextToneColor
@@ -44,22 +49,23 @@ struct ComposerMetricsPillView: View {
             kind: .context,
             isActive: activePopover == .context,
             isHovered: hovered == .context,
+            isCompact: isCompact,
             isDark: isDark,
             onHover: { hovered = $0 ? .context : (hovered == .context ? nil : hovered) },
             onTap: { onTap(.context, $0) }
         ) {
-            HStack(spacing: 5) {
+            HStack(spacing: isCompact ? 3.5 : 5) {
                 ContextRingGlyph(fraction: context.usedPercent / 100.0, tone: tone, isDark: isDark)
-                    .frame(width: 15, height: 15)
-                if placementMode != .inlineMicro {
-                    Text(HUDFormatter.formatPercent(context.usedPercent))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(tone)
-                        .lineLimit(1)
-                }
+                    .frame(width: 14.5, height: 14.5)
+                Text(HUDFormatter.formatPercent(context.usedPercent))
+                    .font(.system(size: isCompact ? 12 : 12.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(tone)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - 2. Speedometer Trigger (`⏱ 153.2 tok/s`)
@@ -72,10 +78,8 @@ struct ComposerMetricsPillView: View {
             switch placementMode {
             case .inlineFull, .elevatedAboveComposer:
                 return String(format: "%.1f tok/s", tps)
-            case .inlineCompact:
+            case .inlineCompact, .inlineMicro:
                 return String(format: "%.0f t/s", tps)
-            case .inlineMicro:
-                return String(format: "%.0f", tps)
             }
         }()
 
@@ -83,26 +87,29 @@ struct ComposerMetricsPillView: View {
             kind: .stats,
             isActive: activePopover == .stats,
             isHovered: hovered == .stats,
+            isCompact: isCompact,
             isDark: isDark,
             onHover: { hovered = $0 ? .stats : (hovered == .stats ? nil : hovered) },
             onTap: { onTap(.stats, $0) }
         ) {
-            HStack(spacing: 4.5) {
+            HStack(spacing: isCompact ? 3.5 : 4.5) {
                 SpeedometerGlyph(tps: tps, tone: tone)
-                    .frame(width: 15.5, height: 15.5)
+                    .frame(width: 15, height: 15)
                 Text(speedLabel)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: isCompact ? 12 : 12.5, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(tone)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - 3. Dual Concentric Quota Trigger (`◎ 95% / 97%`)
 
     private var quotaTrigger: some View {
-        let primary = quota.primaryPool
+        let primary = quota.pool(forModelName: activeModelName)
         let fiveH = primary?.fiveHourRemainingPct
         let weekly = primary?.weeklyRemainingPct
 
@@ -115,11 +122,12 @@ struct ComposerMetricsPillView: View {
             kind: .quota,
             isActive: activePopover == .quota,
             isHovered: hovered == .quota,
+            isCompact: isCompact,
             isDark: isDark,
             onHover: { hovered = $0 ? .quota : (hovered == .quota ? nil : hovered) },
             onTap: { onTap(.quota, $0) }
         ) {
-            HStack(spacing: 5) {
+            HStack(spacing: isCompact ? 3.5 : 5) {
                 DualQuotaRingGlyph(
                     outerFraction: Double(fiveH ?? 100) / 100.0,
                     innerFraction: Double(weekly ?? fiveH ?? 100) / 100.0,
@@ -128,37 +136,40 @@ struct ComposerMetricsPillView: View {
                     isMuted: fiveH == nil && weekly == nil,
                     isDark: isDark
                 )
-                .frame(width: 16, height: 16)
+                .frame(width: 15.5, height: 15.5)
 
-                if placementMode != .inlineMicro {
-                    if let f = fiveH, let w = weekly {
-                        HStack(spacing: 3) {
-                            Text("\(f)%")
-                                .foregroundStyle(outerColor)
-                            Text("/")
-                                .font(.system(size: 11, weight: .regular))
-                                .foregroundStyle(isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.28))
-                            Text("\(w)%")
-                                .foregroundStyle(innerColor)
-                        }
-                        .font(.system(size: 12.5, weight: .medium))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                    } else if let f = fiveH ?? weekly {
-                        Text("\(f)%")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .monospacedDigit()
+                if let f = fiveH, let w = weekly {
+                    HStack(spacing: isCompact ? 1.5 : 3) {
+                        Text(isCompact ? "\(f)" : "\(f)%")
                             .foregroundStyle(outerColor)
-                    } else {
-                        Text(quota.localFiveHourTokens > 0 ? HUDFormatter.compactChineseTokens(quota.localFiveHourTokens) : "额度")
-                            .font(.system(size: 12, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(isDark ? Color.white.opacity(0.62) : Color(hex: 0x6B7280))
-                            .lineLimit(1)
+                        Text("/")
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.28))
+                        Text("\(w)%")
+                            .foregroundStyle(innerColor)
                     }
+                    .font(.system(size: isCompact ? 12 : 12.5, weight: .medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                } else if let f = fiveH ?? weekly {
+                    Text("\(f)%")
+                        .font(.system(size: isCompact ? 12 : 12.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(outerColor)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    Text(quota.localFiveHourTokens > 0 ? HUDFormatter.compactChineseTokens(quota.localFiveHourTokens) : "额度")
+                        .font(.system(size: 12, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(isDark ? Color.white.opacity(0.62) : Color(hex: 0x6B7280))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var contextToneColor: Color {
@@ -172,6 +183,7 @@ private struct TriggerPillButton<Content: View>: View {
     let kind: ActivePopoverKind
     let isActive: Bool
     let isHovered: Bool
+    let isCompact: Bool
     let isDark: Bool
     let onHover: (Bool) -> Void
     let onTap: (CGRect) -> Void
@@ -184,7 +196,7 @@ private struct TriggerPillButton<Content: View>: View {
             onTap(localFrame)
         } label: {
             label
-                .padding(.horizontal, 6)
+                .padding(.horizontal, isCompact ? 3.5 : 5.5)
                 .padding(.vertical, 3.5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)

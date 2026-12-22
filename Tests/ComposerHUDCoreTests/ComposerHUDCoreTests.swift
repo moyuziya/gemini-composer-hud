@@ -153,11 +153,11 @@ struct ComposerHUDCoreTests {
         #expect(msgRank < unspecRank)
     }
 
-    @Test("Quota staleness TTL falls back honestly after 10 minutes")
+    @Test("Quota staleness TTL falls back honestly after 60 minutes")
     func testQuotaStalenessFallback() throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("stale-quota-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: tmp) }
-        let oldMs = (Date().timeIntervalSince1970 - 900) * 1000.0
+        let oldMs = (Date().timeIntervalSince1970 - 4000) * 1000.0
         let json = """
         {"updatedAtMs": \(oldMs), "pools": [{"id":"gemini","displayName":"Gemini","fiveHourRemainingFraction":0.95}]}
         """
@@ -165,6 +165,53 @@ struct ComposerHUDCoreTests {
         let snap = QuotaFileReader(quotaFileURL: tmp).loadQuota(localFiveHourTokens: 5000, localWeeklyTokens: 12000)
         #expect(snap.source == .localBurnFallback)
         #expect(snap.haloFraction == nil)
+    }
+
+    @Test("Sidebar-narrowed composer elevates cleanly instead of hiding context % and matches model quota pool")
+    func testSidebarNarrowLayoutAndModelPoolMatch() throws {
+        // Real 554px composer geometry when a side pane opens (middle gap ~ 195pt)
+        let sidebarGeom = GeminiComposerGeometry(
+            hostWindowID: 1,
+            hostWindowFrameQuartz: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            composerInnerFrameQuartz: CGRect(x: 240, y: 860, width: 554, height: 70),
+            modelButtonFrameQuartz: CGRect(x: 270, y: 902, width: 185, height: 28),
+            permissionsButtonFrameQuartz: CGRect(x: 668, y: 902, width: 82, height: 28),
+            activeConversationId: "abc-123",
+            activeModelName: "Select model, current: Gemini 4 Neon Extra High",
+            isHostFrontmost: true,
+            isHostVisible: true,
+            hasCancelButtonVisible: false,
+            isDarkAppearance: false
+        )
+        let layout = ComposerLayoutPlanner.plan(geometry: sidebarGeom, showGitBar: true)
+        #expect(layout != nil)
+        #expect(layout?.placementMode == .elevatedAboveComposer)
+        if let g = layout?.gitBarRect, let m = layout?.metricsBarRect {
+            #expect(!g.intersects(m))
+        }
+
+        // Fresh multi-pool quota snapshot matching Gemini vs Claude/GPT models
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("fresh-quota-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let nowMs = Date().timeIntervalSince1970 * 1000.0
+        let json = """
+        {
+          "updatedAtMs": \(nowMs),
+          "statusNote": "实时同步中",
+          "pools": [
+            {"id":"pool-0-gemini","displayName":"Gemini Models","fiveHourRemainingFraction":0.90,"weeklyRemainingFraction":0.61},
+            {"id":"pool-1-claude","displayName":"Claude and GPT models","fiveHourRemainingFraction":1.0,"weeklyRemainingFraction":1.0}
+          ]
+        }
+        """
+        try json.write(to: tmp, atomically: true, encoding: .utf8)
+        let snap = QuotaFileReader(quotaFileURL: tmp).loadQuota(localFiveHourTokens: 1000, localWeeklyTokens: 5000)
+        #expect(snap.source == .officialSidecar)
+        #expect(snap.pool(forModelName: "Gemini 4 Neon Extra High")?.fiveHourRemainingPct == 90)
+        #expect(snap.pool(forModelName: "Gemini 4 Neon Extra High")?.weeklyRemainingPct == 61)
+        #expect(snap.pool(forModelName: "Claude Opus 5.5")?.fiveHourRemainingPct == 100)
+        #expect(snap.haloFraction(forModelName: "Gemini 4 Neon") == 0.90)
+        #expect(snap.haloFraction(forModelName: "Claude Opus 5.5") == 1.0)
     }
 
     @Test("SemVer comparison and allowlisted GitHub release URL guard")

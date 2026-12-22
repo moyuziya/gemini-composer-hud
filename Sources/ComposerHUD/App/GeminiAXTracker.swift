@@ -81,6 +81,7 @@ final class GeminiAXTracker: @unchecked Sendable {
 
         var geminiWinID: Int?
         var geminiBounds: CGRect?
+        var geminiPopupWindowsAbove: [CGRect] = []
         var occludingRectsAbove: [CGRect] = []
         let myPid = ProcessInfo.processInfo.processIdentifier
 
@@ -102,13 +103,18 @@ final class GeminiAXTracker: @unchecked Sendable {
             let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1.0
             guard alpha > 0.05 else { continue }
 
-            if ownerPid == pid && layer == 0 && rect.width >= 200 && rect.height >= 200 {
-                if geminiWinID == nil {
-                    geminiWinID = (info[kCGWindowNumber as String] as? Int) ?? 0
-                    geminiBounds = rect
+            if ownerPid == pid {
+                if layer == 0 && rect.width >= 360 && rect.height >= 280 {
+                    if geminiWinID == nil {
+                        geminiWinID = (info[kCGWindowNumber as String] as? Int) ?? 0
+                        geminiBounds = rect
+                    }
+                    break
+                } else if rect.width >= 90 && rect.height >= 60 && alpha > 0.20 {
+                    // Native Gemini popup menu / popover window floating ABOVE the main Gemini window
+                    geminiPopupWindowsAbove.append(rect)
                 }
-                break
-            } else if ownerPid != myPid && ownerPid != pid {
+            } else if ownerPid != myPid {
                 // Only treat real normal app windows (layer 0), floating user panels (layer 3), or Spotlight
                 // as occluders — NEVER macOS Dock's full-screen transparent layer-20 container or menu bar items!
                 let isNormalOrFloating = (layer == 0 || layer == 3)
@@ -153,14 +159,15 @@ final class GeminiAXTracker: @unchecked Sendable {
         var resolvedInput: AXUIElement? = cache.messageInput
         var resolvedParent: AXUIElement? = cache.composerParent
 
-        if let cachedInput = resolvedInput, let cachedParent = resolvedParent {
+        if let cachedInput = resolvedInput, resolvedParent != nil {
             let role = readString(cachedInput, attr: kAXRoleAttribute)
-            let rect = readRect(cachedParent) ?? readRect(cachedInput)
+            let inputRect = readRect(cachedInput)
             let stillValid = !role.isEmpty
-                && rect != nil
-                && rect!.width >= 260
-                && rect!.height >= 36
-                && winFrame.intersects(rect!)
+                && inputRect != nil
+                && inputRect!.width >= 240
+                && inputRect!.height >= 22
+                && inputRect!.height <= 360
+                && winFrame.intersects(inputRect!)
             if !stillValid {
                 resolvedInput = nil
                 resolvedParent = nil
@@ -185,7 +192,15 @@ final class GeminiAXTracker: @unchecked Sendable {
             resolvedInput = discovery.messageInput
             if let inp = resolvedInput {
                 let candidateParent = readElement(inp, attr: kAXParentAttribute)
-                if let p = candidateParent, let pr = readRect(p), pr.width >= 260, pr.height <= 340, pr.height >= 42 {
+                let inpRect = readRect(inp)
+                let maxAllowedParentH = max(560, winFrame.height * 0.70)
+                if let p = candidateParent,
+                   let pr = readRect(p),
+                   let ir = inpRect,
+                   abs(pr.width - ir.width) <= 60,
+                   pr.width >= 240,
+                   pr.height >= 42,
+                   pr.height <= maxAllowedParentH {
                     resolvedParent = p
                 } else {
                     resolvedParent = inp
@@ -206,11 +221,90 @@ final class GeminiAXTracker: @unchecked Sendable {
             )
         }
 
-        guard let composerRect = readRect(parentEl) ?? readRect(inputEl),
-              composerRect.width >= 260, composerRect.height >= 36 else {
+        guard let inputRect = readRect(inputEl),
+              inputRect.width >= 240, inputRect.height >= 22, inputRect.height <= 360 else {
             cache.messageInput = nil
             cache.composerParent = nil
             return ProbeResult(geometry: nil, isDragging: false, isAccessibilityTrusted: true, diagnosticNote: "输入框区域不可见")
+        }
+
+        // Inspect composer toolbar subtree (depth <= 3) for Select model / Permissions / Cancel / open dropdown menus
+        var modelBtnRect: CGRect?
+        var activeModelName: String?
+        var permBtnRect: CGRect?
+        var toolbarMaxY: CGFloat?
+        var hasCancelBtn = false
+        var hasExpandedDropdown = readBool(inputEl, attr: kAXExpandedAttribute)
+        scanComposerControls(
+            root: parentEl,
+            inputRect: inputRect,
+            depth: 0,
+            modelBtn: &modelBtnRect,
+            activeModelName: &activeModelName,
+            permBtn: &permBtnRect,
+            toolbarMaxY: &toolbarMaxY,
+            hasCancel: &hasCancelBtn,
+            hasExpandedDropdown: &hasExpandedDropdown
+        )
+
+        let webAreaURL = resolvedWebArea.map { readURLString($0) } ?? ""
+        let convId = Self.extractConversationId(from: webAreaURL)
+        let finalMode: HostComposerMode = (convId != nil || webAreaURL.contains("127.0.0.1") || resolvedMode == .antigravityInGemini || permBtnRect != nil)
+            ? .antigravityInGemini
+            : .geminiChat
+
+        // Derive composerRect strictly from inputRect + single-row toolbar bounds (NEVER trust an inflated parentRect height
+        // when Select model / Add context / Permissions dropdown menus render inside parentEl!)
+        let parentRect = readRect(parentEl)
+        let expectedToolbarBottom: CGFloat = {
+            if finalMode == .antigravityInGemini {
+                let rawBottom = max(inputRect.maxY + 30, toolbarMaxY ?? (inputRect.maxY + 30))
+                return min(rawBottom, inputRect.maxY + 46)
+            } else {
+                let pBottom = parentRect?.maxY ?? (inputRect.maxY + 26)
+                return min(max(pBottom, inputRect.maxY + 12), inputRect.maxY + 44)
+            }
+        }()
+
+        // Support optional attachment preview strip right above inputRect without mistaking it for an open dropdown menu
+        let hasAttachmentStrip: Bool = {
+            guard let pr = parentRect else { return false }
+            let aboveDelta = inputRect.minY - pr.minY
+            return aboveDelta >= 10 && aboveDelta <= 105 && abs(pr.maxY - expectedToolbarBottom) <= 18
+        }()
+        let safeTopY = hasAttachmentStrip ? (parentRect?.minY ?? inputRect.minY) : inputRect.minY
+        let safeHeight = max(48, expectedToolbarBottom - safeTopY)
+        let safeMinX: CGFloat = {
+            guard let pr = parentRect, abs(pr.minX - inputRect.minX) <= 16 else { return inputRect.minX }
+            return pr.minX
+        }()
+        let safeWidth: CGFloat = {
+            guard let pr = parentRect, abs(pr.width - inputRect.width) <= 24 else { return inputRect.width }
+            return pr.width
+        }()
+        let composerRect = CGRect(x: safeMinX, y: safeTopY, width: safeWidth, height: safeHeight)
+
+        // If a tight composer parentEl suddenly ballooned vertically (e.g. an inline model picker / popover opened inside composer),
+        // yield cleanly so the overlay NEVER deforms and NEVER covers Gemini's native dropdown!
+        if !CFEqual(parentEl, inputEl),
+           let pr = parentRect,
+           abs(pr.width - inputRect.width) <= 60,
+           (pr.height > safeHeight + 36 || pr.maxY > expectedToolbarBottom + 22) {
+            hasExpandedDropdown = true
+        }
+        if !hasExpandedDropdown && !geminiPopupWindowsAbove.isEmpty {
+            let nearComposer = composerRect.insetBy(dx: -40, dy: -320)
+            if geminiPopupWindowsAbove.contains(where: { $0.intersects(nearComposer) }) {
+                hasExpandedDropdown = true
+            }
+        }
+        if hasExpandedDropdown {
+            return ProbeResult(
+                geometry: nil,
+                isDragging: false,
+                isAccessibilityTrusted: true,
+                diagnosticNote: "原生菜单展开中（已自动避让）"
+            )
         }
 
         // Occlusion check (12% threshold catches partial overlays, Spotlight, menus, or side windows)
@@ -224,18 +318,6 @@ final class GeminiAXTracker: @unchecked Sendable {
             return ProbeResult(geometry: nil, isDragging: false, isAccessibilityTrusted: true, diagnosticNote: "Gemini 输入框被其他窗口遮挡")
         }
 
-        // Inspect composer toolbar subtree (depth <= 3) for Select model / Permissions / Cancel buttons
-        var modelBtnRect: CGRect?
-        var permBtnRect: CGRect?
-        var hasCancelBtn = false
-        scanComposerControls(root: parentEl, depth: 0, modelBtn: &modelBtnRect, permBtn: &permBtnRect, hasCancel: &hasCancelBtn)
-
-        let webAreaURL = resolvedWebArea.map { readURLString($0) } ?? ""
-        let convId = Self.extractConversationId(from: webAreaURL)
-        let finalMode: HostComposerMode = (convId != nil || webAreaURL.contains("127.0.0.1") || resolvedMode == .antigravityInGemini)
-            ? .antigravityInGemini
-            : .geminiChat
-
         let geom = GeminiComposerGeometry(
             hostMode: finalMode,
             hostWindowID: winID,
@@ -244,6 +326,7 @@ final class GeminiAXTracker: @unchecked Sendable {
             modelButtonFrameQuartz: modelBtnRect,
             permissionsButtonFrameQuartz: permBtnRect,
             activeConversationId: convId,
+            activeModelName: activeModelName,
             isHostFrontmost: isFrontmost,
             isHostVisible: true,
             hasCancelButtonVisible: hasCancelBtn,
@@ -349,27 +432,74 @@ final class GeminiAXTracker: @unchecked Sendable {
 
     private func scanComposerControls(
         root: AXUIElement,
+        inputRect: CGRect,
         depth: Int,
         modelBtn: inout CGRect?,
+        activeModelName: inout String?,
         permBtn: inout CGRect?,
-        hasCancel: inout Bool
+        toolbarMaxY: inout CGFloat?,
+        hasCancel: inout Bool,
+        hasExpandedDropdown: inout Bool
     ) {
         if depth > 3 { return }
         for cel in readChildren(root) {
             let role = readString(cel, attr: kAXRoleAttribute)
+            if role == "AXMenu" || role == "AXPopover" || role == "AXSheet" {
+                if let r = readRect(cel), r.height > 44 {
+                    hasExpandedDropdown = true
+                }
+                continue
+            }
+            if role == "AXList" {
+                if let r = readRect(cel) {
+                    // Ignore compact attachment/file preview strips positioned cleanly above inputRect
+                    let isAttachmentList = (r.maxY <= inputRect.minY + 10 && r.height <= 105)
+                    if !isAttachmentList && r.height > 110 {
+                        hasExpandedDropdown = true
+                    }
+                }
+                continue
+            }
             if role == "AXPopUpButton" || role == "AXButton" || role == "AXMenuButton" {
+                if readBool(cel, attr: kAXExpandedAttribute) {
+                    hasExpandedDropdown = true
+                }
                 let desc = readString(cel, attr: kAXDescriptionAttribute)
                 let title = readString(cel, attr: kAXTitleAttribute)
                 let label = "\(desc) \(title)".lowercased()
+                let btnRect = readRect(cel)
+                if let r = btnRect,
+                   r.height >= 16, r.height <= 42,
+                   r.minY >= inputRect.maxY - 8, r.maxY <= inputRect.maxY + 48 {
+                    toolbarMaxY = max(toolbarMaxY ?? r.maxY, r.maxY)
+                }
                 if modelBtn == nil && (label.contains("select model") || label.contains("选择模型")) {
-                    modelBtn = readRect(cel)
+                    if let r = btnRect, r.height <= 44 {
+                        modelBtn = r
+                    }
+                    let combined = !desc.isEmpty ? desc : title
+                    if !combined.isEmpty {
+                        activeModelName = combined
+                    }
                 } else if permBtn == nil && (label.contains("permissions") || label.contains("权限") || label.contains("turbo")) {
-                    permBtn = readRect(cel)
+                    if let r = btnRect, r.height <= 44 {
+                        permBtn = r
+                    }
                 } else if label.contains("cancel") || label.contains("stop generating") || label.contains("停止") {
                     hasCancel = true
                 }
             } else if role == "AXGroup" {
-                scanComposerControls(root: cel, depth: depth + 1, modelBtn: &modelBtn, permBtn: &permBtn, hasCancel: &hasCancel)
+                scanComposerControls(
+                    root: cel,
+                    inputRect: inputRect,
+                    depth: depth + 1,
+                    modelBtn: &modelBtn,
+                    activeModelName: &activeModelName,
+                    permBtn: &permBtn,
+                    toolbarMaxY: &toolbarMaxY,
+                    hasCancel: &hasCancel,
+                    hasExpandedDropdown: &hasExpandedDropdown
+                )
             }
         }
     }
@@ -404,6 +534,14 @@ final class GeminiAXTracker: @unchecked Sendable {
         var v: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, attr as CFString, &v) == .success else { return "" }
         return (v as? String) ?? ""
+    }
+
+    private func readBool(_ el: AXUIElement, attr: String) -> Bool {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, attr as CFString, &v) == .success, let v else { return false }
+        if let b = v as? Bool { return b }
+        if let n = v as? NSNumber { return n.boolValue }
+        return false
     }
 
     private func readURLString(_ el: AXUIElement) -> String {

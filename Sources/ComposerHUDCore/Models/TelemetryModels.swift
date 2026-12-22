@@ -314,9 +314,33 @@ public struct QuotaSnapshot: Equatable, Sendable {
         pools.first(where: { $0.displayName.localizedCaseInsensitiveContains("gemini") }) ?? pools.first
     }
 
+    /// Picks the quota pool matching the active composer model (Gemini vs Claude/GPT), falling back to `primaryPool`.
+    public func pool(forModelName modelName: String?) -> QuotaPoolSnapshot? {
+        guard !pools.isEmpty else { return nil }
+        if let raw = modelName?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty {
+            if raw.contains("claude") || raw.contains("gpt") || raw.contains("opus") || raw.contains("sonnet") || raw.contains("o1") || raw.contains("o3") {
+                if let match = pools.first(where: {
+                    let n = $0.displayName.lowercased()
+                    return n.contains("claude") || n.contains("gpt") || n.contains("third") || n.contains("3p")
+                }) {
+                    return match
+                }
+            } else if raw.contains("gemini") || raw.contains("neon") || raw.contains("carbon") || raw.contains("argon") || raw.contains("hydrogen") || raw.contains("helium") || raw.contains("flash") {
+                if let match = pools.first(where: { $0.displayName.localizedCaseInsensitiveContains("gemini") }) {
+                    return match
+                }
+            }
+        }
+        return primaryPool
+    }
+
     /// 0.0...1.0 fraction for the perimeter quota halo ring; nil when official quota is unavailable (renders subtle neutral rim).
     public var haloFraction: Double? {
-        guard source == .officialSidecar, let p = primaryPool else { return nil }
+        haloFraction(forModelName: nil)
+    }
+
+    public func haloFraction(forModelName modelName: String?) -> Double? {
+        guard source == .officialSidecar, let p = pool(forModelName: modelName) else { return nil }
         if let f = p.fiveHourRemainingPct {
             return max(0, min(1, Double(f) / 100.0))
         }
