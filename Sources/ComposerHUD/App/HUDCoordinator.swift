@@ -7,7 +7,7 @@ import SwiftUI
 /// periodic Git workspace refresh, official quota snapshots, 16-state seasonal clock, and persistent click popovers.
 @MainActor
 final class HUDCoordinator: ObservableObject {
-    static let appVersion = "1.0.1"
+    static let appVersion = "1.0.2"
     private static let prefsKey = "io.github.moyuziya.gemini-composer-hud.preferences.v1"
 
     @Published var preferences: HUDPreferences {

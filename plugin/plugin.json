@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "gemini-composer-hud",
   "displayName": "Gemini Composer HUD (四季流光伴侣)",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Official quota & telemetry companion sidecar for Gemini Composer HUD on macOS Gemini.app & Antigravity-in-Gemini: feeds real-time 5h / weekly quota snapshots to the native Swift composer overlay.",
   "author": {
     "name": "moyuziya",

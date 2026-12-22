@@ -84,6 +84,15 @@ final class GeminiAXTracker: @unchecked Sendable {
         var occludingRectsAbove: [CGRect] = []
         let myPid = ProcessInfo.processInfo.processIdentifier
 
+        let ignoredSystemBundleIDs: Set<String> = [
+            "com.apple.dock",
+            "com.apple.WindowManager",
+            "com.apple.controlcenter",
+            "com.apple.notificationcenterui",
+            "com.apple.systemuiserver",
+            "com.apple.TextInputMenuAgent"
+        ]
+
         for info in windowList {
             let layer = (info[kCGWindowLayer as String] as? Int) ?? 0
             let ownerPid = (info[kCGWindowOwnerPID as String] as? Int32) ?? 0
@@ -99,9 +108,18 @@ final class GeminiAXTracker: @unchecked Sendable {
                     geminiBounds = rect
                 }
                 break
-            } else if ownerPid != myPid && layer >= 0 && layer <= 25 {
-                // Track both normal windows and floating panels / Spotlight / sheets above Gemini
-                occludingRectsAbove.append(rect)
+            } else if ownerPid != myPid && ownerPid != pid {
+                // Only treat real normal app windows (layer 0), floating user panels (layer 3), or Spotlight
+                // as occluders — NEVER macOS Dock's full-screen transparent layer-20 container or menu bar items!
+                let isNormalOrFloating = (layer == 0 || layer == 3)
+                let ownerName = (info[kCGWindowOwnerName as String] as? String) ?? ""
+                let ownerBid = NSRunningApplication(processIdentifier: ownerPid)?.bundleIdentifier ?? ""
+                let isSpotlight = (ownerBid == "com.apple.Spotlight" && rect.height > 60)
+                if (isNormalOrFloating || isSpotlight)
+                    && ownerName != "Window Server"
+                    && !ignoredSystemBundleIDs.contains(ownerBid) {
+                    occludingRectsAbove.append(rect)
+                }
             }
         }
 
