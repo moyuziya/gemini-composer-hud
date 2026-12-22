@@ -7,7 +7,7 @@ import SwiftUI
 /// periodic Git workspace refresh, official quota snapshots, 16-state seasonal clock, and persistent click popovers.
 @MainActor
 final class HUDCoordinator: ObservableObject {
-    static let appVersion = "1.0.0"
+    static let appVersion = "1.0.1"
     private static let prefsKey = "io.github.moyuziya.gemini-composer-hud.preferences.v1"
 
     @Published var preferences: HUDPreferences {
@@ -48,6 +48,7 @@ final class HUDCoordinator: ObservableObject {
 
     private var lastObservedConversationId: String?
     private var lastLoadedWorkspacePath: String?
+    private var lastLoggedNote: String = ""
     private var lastGitRefreshTime: Date = .distantPast
     private var lastLocalBurnRefresh: Date = .distantPast
     private var cachedLocalBurn: (fiveHour: Int, weekly: Int) = (0, 0)
@@ -121,6 +122,12 @@ final class HUDCoordinator: ObservableObject {
             self.isProbeRunning = false
             self.isAccessibilityTrusted = probe.isAccessibilityTrusted
             self.diagnosticNote = probe.diagnosticNote
+            let logLine = "[HUD] trusted=\(probe.isAccessibilityTrusted) dragging=\(probe.isDragging) hasGeom=\(probe.geometry != nil) note=\(probe.diagnosticNote)"
+            if logLine != self.lastLoggedNote {
+                self.lastLoggedNote = logLine
+                print(logLine)
+                fflush(stdout)
+            }
 
             guard !probe.isDragging, let geom = probe.geometry else {
                 self.geometry = nil

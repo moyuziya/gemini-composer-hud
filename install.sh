@@ -91,11 +91,38 @@ PY
   echo "==> Installed official Antigravity quota bridge plugin to ${PLUGIN_DIR}"
 fi
 
-echo "==> Launching Gemini Composer HUD..."
-nohup "${INSTALL_DIR}/${APP_NAME}/Contents/MacOS/GeminiComposerHUD" >/tmp/gemini-composer-hud.log 2>&1 &
+echo "==> Registering persistent macOS LaunchAgent & launching Gemini Composer HUD..."
+PLIST_PATH="$HOME/Library/LaunchAgents/io.github.moyuziya.gemini-composer-hud.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+cat > "$PLIST_PATH" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.github.moyuziya.gemini-composer-hud</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${INSTALL_DIR}/${APP_NAME}/Contents/MacOS/GeminiComposerHUD</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>/tmp/gemini-composer-hud.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/gemini-composer-hud.err.log</string>
+</dict>
+</plist>
+EOF
+
+UID_NUM="$(id -u)"
+launchctl bootout "gui/${UID_NUM}/io.github.moyuziya.gemini-composer-hud" 2>/dev/null || true
+launchctl bootstrap "gui/${UID_NUM}" "$PLIST_PATH"
 
 echo ""
-echo "Installed & launched! Look for the ✨ icon in your macOS menu bar."
+echo "Installed & launched persistently! Look for the ✨ icon in your macOS menu bar."
 echo "First time tips:"
 echo "  1. Click ✨ -> Grant Accessibility permission so the HUD attaches to Gemini.app."
-echo "  2. Restart Gemini.app once so the official quota plugin streams live 5h / weekly quota rings."
+echo "  2. Restart Gemini.app once (or open the 四季流光伴侣 plugin panel) to stream live 5h / weekly quota rings."

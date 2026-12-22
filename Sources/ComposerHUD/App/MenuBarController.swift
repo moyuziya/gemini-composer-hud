@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import ComposerHUDCore
 import SwiftUI
 
@@ -27,6 +28,18 @@ final class MenuBarController: NSObject {
         popover.contentViewController = NSHostingController(
             rootView: MenuBarControlCenterView(coordinator: coordinator)
         )
+
+        // If Accessibility permission isn't granted yet, gently show the setup popover once on startup
+        // so first-time users immediately see where the ✨ menu bar icon lives and can click "Grant" in 1 step!
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self, !AXIsProcessTrusted(), !self.popover.isShown else { return }
+            self.openPopover()
+        }
+    }
+
+    func openPopover() {
+        guard let button = statusItem.button, !popover.isShown else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
     @objc private func toggleMenuPopover(_ sender: AnyObject?) {
